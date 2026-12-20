@@ -1477,24 +1477,47 @@ namespace WorldOfTheThreeKingdoms.GameScreens
         }
         private bool MoveTheTroops(GameTime gameTime)
         {
-            if (!Session.Current.Scenario.Threading)
+            var scenario = Session.Current.Scenario;
+            if (scenario.Threading)
             {
-                if (!Session.Current.Scenario.Animating || Setting.Current.GlobalVariables.FastBattleSpeed < 2)
+                return true;
+            }
+
+            var troops = scenario.Troops;
+            int speed = Setting.Current.GlobalVariables.FastBattleSpeed;
+            if (speed >= 2 && scenario.Animating)
+            {
+                if (gameTime.ElapsedGameTime.TotalMilliseconds > Session.GlobalVariables.MaxTimeOfAnimationFrame - (10 - speed) * 2.5f)
                 {
-                    Session.Current.Scenario.Troops.CurrentQueueTroopMove();
-                    if (Session.Current.Scenario.Troops.TotallyEmpty)
-                    {
-                        return false;
-                    }
+                    troops.StepAnimationIndex(1);
                 }
-                //else if (gameTime.ElapsedRealTime.TotalMilliseconds > Session.GlobalVariables.MaxTimeOfAnimationFrame)
-                else if (gameTime.ElapsedGameTime.TotalMilliseconds > Session.GlobalVariables.MaxTimeOfAnimationFrame-(10- Setting.Current.GlobalVariables.FastBattleSpeed)*2.5f)
-                //else if (gameTime.ElapsedGameTime.TotalMilliseconds > Session.GlobalVariables.MaxTimeOfAnimationFrame)
+                return true;
+            }
+
+            // 快速战斗时合并无需绘制的队列步骤。后台线程已有自己的循环。
+            if (speed >= 2 || Session.GlobalVariables.EnableResposiveThreading || !scenario.Date.IsRunning)
+            {
+                troops.CurrentQueueTroopMove();
+                return !troops.TotallyEmpty;
+            }
+
+            const int maxSteps = 16;
+            long deadline = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency * 3 / 1000;
+            for (int step = 1; ; step++)
+            {
+                troops.CurrentQueueTroopMove();
+                if (troops.TotallyEmpty)
                 {
-                    Session.Current.Scenario.Troops.StepAnimationIndex(1);
+                    return false;
+                }
+                if (step >= maxSteps || System.Diagnostics.Stopwatch.GetTimestamp() >= deadline ||
+                    scenario.Threading || !scenario.Date.IsRunning || !scenario.Factions.QueueEmpty ||
+                    this.viewMove != ViewMove.Stop || !base.EnableUpdate ||
+                    base.UndoneWorks.Peek().Kind != UndoneWorkKind.None || troops.NeedsDrawBeforeNextStep)
+                {
+                    return true;
                 }
             }
-            return true;
         }
 
         public void PauseMusic()

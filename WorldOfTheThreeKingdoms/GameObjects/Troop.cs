@@ -10716,6 +10716,16 @@ namespace GameObjects
             this.Leader = person;
         }
 
+        // 伤害和计策可能在 TroopLayer.Draw 中结算，即使部队在屏幕外。
+        internal bool HasPendingBattleEffects
+        {
+            get
+            {
+                return this.TroopDamageList.Count > 0 || this.ArchitectureDamageList.Count > 0 ||
+                    ((this.StratagemApplyed || this.WaitForDeepChaos) && this.CurrentStratagem != null);
+            }
+        }
+
         public void SetNotShowing()
         {
             this.Action = TroopAction.Stop;
